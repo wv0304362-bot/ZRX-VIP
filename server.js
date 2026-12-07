@@ -1,9 +1,19 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, delay } = require('@whiskeysockets/baileys');
+const {
+    default: makeWASocket,
+    useMultiFileAuthState,
+    DisconnectReason,
+    delay,
+    fetchLatestBaileysVersion,
+    makeCacheableSignalKeyStore
+} = require('@whiskeysockets/baileys');
 const pino = require('pino');
+const NodeCache = require('node-cache');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const nodemailer = require('nodemailer');
+
+const msgRetryCounterCache = new NodeCache();
 
 let waSock = null;
 let reconectando = false;
@@ -254,7 +264,7 @@ const server = http.createServer(async (req, res) => {
         req.on('end', async () => {
             try {
                 const data = JSON.parse(body);
-                const numeroTelefone = data.numero ? data.numero.replace(/\D/g, '') : '';
+                const numeroTelefone = data.numero ? data.numero.replace(/[^0-9]/g, '') : '';
                 if (!numeroTelefone) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ erro: 'Número inválido.' }));
@@ -512,43 +522,65 @@ async function iniciarWhatsApp(numeroTelefone) {
 
     const pastaSessao = path.join(__dirname, 'sessao_teste');
     const { state, saveCreds } = await useMultiFileAuthState(pastaSessao);
+    const { version } = await fetchLatestBaileysVersion();
 
     waSock = makeWASocket({
+        version,
         logger: pino({ level: 'silent' }),
         printQRInTerminal: false,
-        auth: state,
-        browser: ["Ubuntu", "Chrome", "20.0.04"],
+        auth: {
+            creds: state.creds,
+            keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'fatal' }).child({ level: 'fatal' }))
+        },
         markOnlineOnConnect: true,
-        syncFullHistory: false
+        generateHighQualityLinkPreview: true,
+        syncFullHistory: false,
+        msgRetryCounterCache,
+        defaultQueryTimeoutMs: 60000,
+        connectTimeoutMs: 60000,
+        keepAliveIntervalMs: 10000
     });
 
     waSock.ev.on('creds.update', saveCreds);
 
     waSock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect } = update;
-        if (connection === 'close') {
+        if (connection === 'connecting') {
+            statusConexaoAtual = "CONECTANDO...";
+        } else if (connection === 'open') {
+            reconectando = false;
+            statusConexaoAtual = "ONLINE";
+            await waSock.sendPresenceUpdate('available').catch(() => {});
+            escutarMensagensWhatsApp();
+        } else if (connection === 'close') {
             const status = lastDisconnect?.error?.output?.statusCode;
             statusConexaoAtual = "OFFLINE";
             if (status === DisconnectReason.loggedOut) {
                 reconectando = false;
                 return;
             }
-            setTimeout(() => {
+            if (
+                status === DisconnectReason.restartRequired ||
+                status === DisconnectReason.connectionLost ||
+                status === DisconnectReason.timedOut ||
+                status
+            ) {
+                setTimeout(() => {
+                    reconectando = false;
+                    iniciarWhatsApp(numeroTelefone);
+                }, 5000);
+            } else {
                 reconectando = false;
-                iniciarWhatsApp(numeroTelefone);
-            }, 5000);
-        } else if (connection === 'open') {
-            reconectando = false;
-            statusConexaoAtual = "ONLINE";
-            await waSock.sendPresenceUpdate('available').catch(() => {});
-            escutarMensagensWhatsApp();
+            }
         }
     });
 
     if (!state.creds.registered && numeroTelefone) {
+        const numeroLimpo = numeroTelefone.replace(/[^0-9]/g, '');
         await delay(3000);
         try {
-            const codigo = await waSock.requestPairingCode(numeroTelefone);
+            let codigo = await waSock.requestPairingCode(numeroLimpo);
+            codigo = codigo?.match(/.{1,4}/g)?.join("-") || codigo;
             ultimoCodigoGerado = codigo;
             return codigo;
         } catch (error) {
