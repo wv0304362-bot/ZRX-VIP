@@ -1,0 +1,23 @@
+{
+  "viewOnceMessage": {
+    "message": {
+      "buttonsMessage": {
+        "locationMessage": {
+          "degreesLatitude": 0,
+          "degreesLongitude": 0,
+          "name": "$repeat(𑇂𑆵𑆴,9000)"
+        },
+        "buttons": [
+          {
+            "buttonId": "uwu",
+            "buttonText": {
+              "displayText": "$repeat(𑇂𑆵𑆴,1000)"
+            },
+            "type": "RESPONSE"
+          }
+        ],
+        "headerType": "LOCATION"
+      }
+    }
+  }
+}
