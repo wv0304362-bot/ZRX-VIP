@@ -155,6 +155,24 @@ async function denunciarPerfilNativo(targetJid) {
     }
 }
 
+// Lista todos os arquivos de trava disponíveis na pasta ./Bug
+function listarArquivosBug() {
+    if (!fs.existsSync(PASTA_BUGS)) return [];
+    return fs.readdirSync(PASTA_BUGS)
+        .filter(arq => /\.(js|json|txt)$/i.test(arq))
+        .map(arq => {
+            const ext = path.extname(arq).toLowerCase();
+            const nomeSemExt = arq.replace(/\.(js|json|txt)$/i, '');
+            const isGrupo = /^(xgc|xgcs|killsystem|grupo)/i.test(nomeSemExt);
+            return {
+                arquivo: arq,
+                nome: nomeSemExt,
+                tipo: ext.replace('.', ''),
+                escopo: isGrupo ? 'grupo_e_pv' : 'geral'
+            };
+        });
+}
+
 // Localiza o arquivo dentro da pasta ./Bug (ou na raiz como fallback)
 function localizarArquivoTrava(nomeArquivoBruto) {
     if (!nomeArquivoBruto) return null;
@@ -188,13 +206,22 @@ function localizarArquivoTrava(nomeArquivoBruto) {
     return null;
 }
 
-// Expande expressões no formato "$repeat(texto, quantidade)" em payloads JSON/texto
+// Expande expressões "$repeat(texto, quantidade)" de forma recursiva (de dentro para fora)
 function expandirRepeticoes(texto) {
     if (typeof texto !== 'string') return texto;
-    return texto.replace(/\$repeat\(([\s\S]*?),\s*(\d+)\)/g, (_, miolo, qtd) => {
-        const vezes = Math.min(Math.max(parseInt(qtd, 10) || 1, 1), 120000);
-        return miolo.repeat(vezes);
-    });
+    let resultado = texto;
+    const regexInterno = /\$repeat\(([^()$]*?),\s*(\d+)\)/;
+
+    let guard = 0;
+    while (regexInterno.test(resultado) && guard < 25) {
+        guard++;
+        resultado = resultado.replace(regexInterno, (_, miolo, qtd) => {
+            const vezes = Math.min(Math.max(parseInt(qtd, 10) || 1, 1), 250000);
+            return miolo.repeat(vezes);
+        });
+    }
+
+    return resultado;
 }
 
 // Garante que helpers usados dentro de alguns scripts de trava existam no sock
@@ -208,14 +235,17 @@ function prepararSocketParaModulos(sock) {
 
 // Executa módulos JS exportados (StickerCrash, Xgc, xgc, xgcs, killsystem) respeitando sua assinatura original
 async function executarModuloJS(caminhoAbsoluto, sock, destinoLimpo, nomeArquivo) {
-    delete require.cache[require.resolve(caminhoAbsoluto)];
-    const modulo = require(caminhoAbsoluto);
+    const resolvedPath = require.resolve(caminhoAbsoluto);
+    delete require.cache[resolvedPath];
+    const modulo = require(resolvedPath);
     if (!modulo || typeof modulo !== 'object') return false;
 
     const sockPronto = prepararSocketParaModulos(sock);
     const chaveAlvo = nomeArquivo.replace(/\.(js|json|txt)$/i, '').toLowerCase();
 
-    // 1. Executa exportação exata com o mesmo nome do arquivo
+    console.log(`[BUG-JS] Executando ${nomeArquivo} para destino ${destinoLimpo} | exports:`, Object.keys(modulo));
+
+    // 1. Se o arquivo exporta uma função com o mesmo nome do arquivo (ex: StickerCrash.js -> StickerCrash)
     for (const [chave, valor] of Object.entries(modulo)) {
         if (typeof valor === 'function' && chave.toLowerCase() === chaveAlvo) {
             await valor(sockPronto, destinoLimpo);
@@ -223,7 +253,22 @@ async function executarModuloJS(caminhoAbsoluto, sock, destinoLimpo, nomeArquivo
         }
     }
 
-    // 2. Módulos específicos conforme os scripts enviados
+    // 2. Se exporta múltiplas funções de trava (ex: xgc.js com xgc e xgcs, ou killsystem.js)
+    if (chaveAlvo === 'xgc' || chaveAlvo === 'xgcs') {
+        if (typeof modulo.xgcs === 'function') {
+            await modulo.xgcs(sockPronto, destinoLimpo);
+            return true;
+        }
+        if (typeof modulo.xgc === 'function') {
+            await modulo.xgc(sockPronto, destinoLimpo);
+            return true;
+        }
+        if (typeof modulo.Xgc === 'function') {
+            await modulo.Xgc(sockPronto, destinoLimpo);
+            return true;
+        }
+    }
+
     if (typeof modulo.killsystem === 'function') {
         await modulo.killsystem(sockPronto, destinoLimpo);
         return true;
@@ -267,6 +312,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     const urlObj = new URL(req.url, `http://${req.headers.host}`);
+
+    if (urlObj.pathname === '/api/bugs' && req.method === 'GET') {
+        const arquivos = listarArquivosBug();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ sucesso: true, arquivos }));
+        return;
+    }
 
     if (urlObj.pathname === '/api/conectar' && req.method === 'POST') {
         let body = '';
@@ -382,9 +434,18 @@ const server = http.createServer(async (req, res) => {
 
                 // ENVIO DE MÓDULOS JS / JSON DA PASTA ./Bug DO JEITO QUE FORAM ESCRITOS
                 if ((acao === 'send_bug' || acao === 'send_bug_group') && (param || grupoId) && extraData) {
-                    const destinoLimpo = grupoId ? grupoId.trim() : `${(param || '').replace(/\D/g, '')}@s.whatsapp.net`;
+                    let destinoLimpo = "";
+                    if (grupoId && grupoId.trim()) {
+                        destinoLimpo = grupoId.trim();
+                        if (!destinoLimpo.includes('@')) {
+                            destinoLimpo = `${destinoLimpo}@g.us`;
+                        }
+                    } else {
+                        const numLimpo = (param || '').trim();
+                        destinoLimpo = numLimpo.includes('@') ? numLimpo : `${numLimpo.replace(/\D/g, '')}@s.whatsapp.net`;
+                    }
 
-                    if (!destinoLimpo || destinoLimpo === '@s.whatsapp.net') {
+                    if (!destinoLimpo || destinoLimpo === '@s.whatsapp.net' || destinoLimpo === '@g.us') {
                         res.writeHead(400, { 'Content-Type': 'application/json' });
                         res.end(JSON.stringify({ erro: 'Informe um número ou ID de grupo válido.' }));
                         return;
@@ -416,12 +477,12 @@ const server = http.createServer(async (req, res) => {
                     }
 
                     await waSock.sendPresenceUpdate('available', destinoLimpo).catch(() => {});
-                    await delay(800);
+                    await delay(500);
 
                     res.writeHead(200, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({
                         sucesso: true,
-                        mensagem: `Módulo ${infoArquivo.arquivo} disparado com sucesso!`
+                        mensagem: `Módulo ${infoArquivo.arquivo} disparado com sucesso para ${destinoLimpo}!`
                     }));
                     return;
                 }
