@@ -1,0 +1,10 @@
+{
+  "interactiveMessage": {
+    "body": {
+      "text": "$repeat({,60000)"
+    },
+    "carouselMessage": {
+      "cards": "$repeatArray([{\"header\":{\"title\":\"\\nㅤㅤ\\n\",\"subtitle\":\" \",\"imageMessage\":{\"url\":\"https://mmg.whatsapp.net/o1/v/t24/f2/m269/AQOHJvSduKhoew1ymRRMPiPRlyWfuiBEa6dm6SXRZQIueaoY_O7enTLR0NOcxZjZkDmQcROxw9XEo_QCimgESzrLKWZGIFmGYbvCNPjt-w?ccb=9-4&oh=01_Q5Aa5gHxJgQVD6Ad4Iml3uwWIGxYDSN4h3wVbYh3YBaeivdmHA&oe=6AE247B7&_nc_sid=e6ed6c&mms3=true\",\"mimetype\":\"image/jpeg\",\"fileSha256\":\"kmVjBxpEIBJ6seKcSC3G84fbWX9UIMk6bBWz57M1tyU=\",\"fileLength\":\"99447\",\"height\":1080,\"width\":1080,\"mediaKey\":\"LBIQHEvZ9zZYWnI5nQ3nnw70eHz7cHuN1k+egZYkUUw=\",\"fileEncSha256\":\"uCl5TbsirR57GvYdcFDZRlRTTEa5xvhszTiOLRonqg=\",\"directPath\":\"/o1/v/t24/f2/m269/AQOHJvSduKhoew1ymRRMPiPRlyWfuiBEa6dm6SXRZQIueaoY_O7enTLR0NOcxZjZkDmQcROxw9XEo_QCimgESzrLKWZGIFmGYbvCNPjt-w?ccb=9-4&oh=01_Q5Aa5gHxJgQVD6Ad4Iml3uwWIGxYDSN4h3wVbYh3YBaeivdmHA&oe=6AE247B7&_nc_sid=e6ed6c\",\"mediaKeyTimestamp\":\"1790628735\",\"jpegThumbnail\":\"/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAgACADASIAAhEBAxEB/8QAGgABAAIDAQAAAAAAAAAAAAAABAIGAAEDBf/EACUQAAICAQMDBAMAAAAAAAAAAAECAxEABBIhEzGBBTJhcRQzUf/EABgBAAIDAAAAAAAAAAAAAAAAAAQFAQID/8QAHREAAgMBAAMBAAAAAAAAAAAAAQIAAxESBCExUf/aAAwDAQACEQMRAD8ApW4hfYtCuayDk7hYAxumgefSSqkbM24EHihxmanQ6gxpJ0SOACF5PkZTobkINLlehCRUZVBA89sR0oixKuVFWygXt8/zDoCslMORdjF/ojZxH03ABpWtWByGJ31NKFUoSw+R/qSyRwKunTag77OKwemVkkZ9RI6KF4CubJ+M90ixRyKxontRR9DBhZgyNLPF6fvZWDf5TbwWYk2G7n7xUXTWTaFkicithO5T8Zx11prpSRwWOageNFKsFKkcmqYecII0AxbUwQlT+mf/2Q==\"},\"hasMediaAttachment\":false},\"body\":{\"text\":\" \"},\"nativeFlowMessage\":{\"buttons\":[{\"name\":\"cta_url\",\"buttonParamsJson\":\"{\\\"display_text\\\":\\\"\\\",\\\"url\\\":\\\"ㅤㅤ\\\",\\\"merchant_url\\\":\\\"ㅤㅤ\\\"}\"}]}}],4)"
+    }
+  }
+}
