@@ -192,53 +192,63 @@ function localizarArquivoTrava(nomeArquivoBruto) {
 function expandirRepeticoes(texto) {
     if (typeof texto !== 'string') return texto;
     return texto.replace(/\$repeat\(([\s\S]*?),\s*(\d+)\)/g, (_, miolo, qtd) => {
-        const vezes = Math.min(parseInt(qtd, 10) || 1, 15000);
+        const vezes = Math.min(Math.max(parseInt(qtd, 10) || 1, 1), 120000);
         return miolo.repeat(vezes);
     });
 }
 
-// Executa módulos JS exportados (StickerCrash, Xgc, xgc, xgcs, killsystem)
+// Garante que helpers usados dentro de alguns scripts de trava existam no sock
+function prepararSocketParaModulos(sock) {
+    if (!sock) return sock;
+    if (typeof sock.generateMessageTag !== 'function') {
+        sock.generateMessageTag = () => `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    }
+    return sock;
+}
+
+// Executa módulos JS exportados (StickerCrash, Xgc, xgc, xgcs, killsystem) respeitando sua assinatura original
 async function executarModuloJS(caminhoAbsoluto, sock, destinoLimpo, nomeArquivo) {
+    delete require.cache[require.resolve(caminhoAbsoluto)];
     const modulo = require(caminhoAbsoluto);
     if (!modulo || typeof modulo !== 'object') return false;
 
+    const sockPronto = prepararSocketParaModulos(sock);
     const chaveAlvo = nomeArquivo.replace(/\.(js|json|txt)$/i, '').toLowerCase();
 
+    // 1. Executa exportação exata com o mesmo nome do arquivo
     for (const [chave, valor] of Object.entries(modulo)) {
         if (typeof valor === 'function' && chave.toLowerCase() === chaveAlvo) {
-            if (chave === 'xgcs') {
-                valor(sock, destinoLimpo).catch(err => console.error(`Erro em ${chave}:`, err.message));
-            } else {
-                await valor(sock, destinoLimpo);
-            }
+            await valor(sockPronto, destinoLimpo);
             return true;
         }
     }
 
+    // 2. Módulos específicos conforme os scripts enviados
     if (typeof modulo.killsystem === 'function') {
-        modulo.killsystem(sock, destinoLimpo).catch(err => console.error("Erro em killsystem:", err.message));
-        return true;
-    }
-    if (typeof modulo.Xgc === 'function') {
-        await modulo.Xgc(sock, destinoLimpo);
-        return true;
-    }
-    if (typeof modulo.xgc === 'function') {
-        await modulo.xgc(sock, destinoLimpo);
-        return true;
-    }
-    if (typeof modulo.xgcs === 'function') {
-        modulo.xgcs(sock, destinoLimpo).catch(err => console.error("Erro em xgcs:", err.message));
+        await modulo.killsystem(sockPronto, destinoLimpo);
         return true;
     }
     if (typeof modulo.StickerCrash === 'function') {
-        await modulo.StickerCrash(sock, destinoLimpo);
+        await modulo.StickerCrash(sockPronto, destinoLimpo);
+        return true;
+    }
+    if (typeof modulo.Xgc === 'function') {
+        await modulo.Xgc(sockPronto, destinoLimpo);
+        return true;
+    }
+    if (typeof modulo.xgc === 'function') {
+        await modulo.xgc(sockPronto, destinoLimpo);
+        return true;
+    }
+    if (typeof modulo.xgcs === 'function') {
+        await modulo.xgcs(sockPronto, destinoLimpo);
         return true;
     }
 
+    // 3. Fallback: primeira função exportada encontrada
     const primeiraFuncao = Object.values(modulo).find(v => typeof v === 'function');
     if (primeiraFuncao) {
-        await primeiraFuncao(sock, destinoLimpo);
+        await primeiraFuncao(sockPronto, destinoLimpo);
         return true;
     }
 
@@ -370,7 +380,7 @@ const server = http.createServer(async (req, res) => {
                     return;
                 }
 
-                // ENVIO DE MÓDULOS JS / JSON DA PASTA ./Bug (SEM TRAVA DE LOCALIZAÇÃO)
+                // ENVIO DE MÓDULOS JS / JSON DA PASTA ./Bug DO JEITO QUE FORAM ESCRITOS
                 if ((acao === 'send_bug' || acao === 'send_bug_group') && (param || grupoId) && extraData) {
                     const destinoLimpo = grupoId ? grupoId.trim() : `${(param || '').replace(/\D/g, '')}@s.whatsapp.net`;
 
